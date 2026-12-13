@@ -43,6 +43,13 @@
   .brand small { font-family: "Ubuntu", "Noto Sans JP", sans-serif; font-size: 13px; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
 
   form.who { display: flex; gap: 8px; align-items: center; }
+  .who-hint { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted); }
+  .who-hint p { margin: 0; }
+  .who-hint details { margin-top: 4px; }
+  .who-hint summary { cursor: pointer; color: var(--ink); width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+  .who-hint details p { margin: 6px 0 8px; }
+  .howto { display: block; width: 100%; max-width: 420px; height: auto; font-family: "Ubuntu", "Noto Sans JP", sans-serif; }
+  .who-hint code { white-space: nowrap; font-family: "Ubuntu Mono", monospace; font-size: 14px; color: var(--ink); }
   .who label { font-size: 13px; color: var(--muted); }
   .at { position: relative; }
   .at::before { content: "@"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
@@ -164,16 +171,34 @@
   <header>
     <h1 class="brand"><svg class="logo" viewBox="258 78 172 80" aria-hidden="true"><path d="M264 128 L292 128 L298 136 L306 88 L314 150 L320 128 L352 128" fill="none" stroke="#1F2B4D" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g transform="rotate(-32 356 128)"><polygon points="356,128 372,120 372,136" fill="#E8C9A0"/><polygon points="356,128 362,125 362,131" fill="#1F2B4D"/><rect x="372" y="120" width="44" height="16" fill="#1F2B4D"/><rect x="416" y="120" width="10" height="16" fill="#D0243A"/></g></svg><span>Note WDT</span><small>投稿が止まると、タイマーが切れます</small></h1>
     <form class="who" id="whoForm">
-      <label for="user">Noteのユーザー名</label>
-      <span class="at"><input id="user" name="user" autocomplete="off" spellcheck="false" placeholder="username" required></span>
+      <label for="user">note ID</label>
+      <span class="at"><input id="user" name="user" autocomplete="off" spellcheck="false" placeholder="note ID" aria-describedby="whoHint" required></span>
       <button type="submit">見張る</button>
     </form>
+    <div class="who-hint" id="whoHint">
+      <p>入れるのは<b>note ID</b>です。クリエイター名とは別のもので、プロフィールのURL <code>note.com/<b>note ID</b></code> の部分にあたります。URLをそのまま貼ってもかまいません。</p>
+      <details>
+        <summary>note IDの調べ方</summary>
+        <p>noteの「設定」→「アカウント」を開くと、クリエイター名の下に表示されています。</p>
+        <svg class="howto" viewBox="0 0 420 150" role="img" aria-label="設定のアカウント画面で、クリエイター名の下にあるnote IDの欄を赤枠で示した図">
+          <rect x="1" y="1" width="418" height="148" rx="10" fill="#fff" stroke="#D5D9E2"/>
+          <text x="22" y="34" font-size="15" font-weight="700" fill="#1F2B4D">アカウント</text>
+          <line x1="1" y1="50" x2="419" y2="50" stroke="#E3E6EE"/>
+          <text x="22" y="74" font-size="12" font-weight="700" fill="#1F2B4D">クリエイター名</text>
+          <text x="22" y="94" font-size="13" fill="#667089">あなたの表示名</text>
+          <rect x="12" y="104" width="200" height="40" rx="6" fill="#FDE3E6" stroke="#D0243A" stroke-width="2"/>
+          <text x="22" y="120" font-size="12" font-weight="700" fill="#1F2B4D">note ID</text>
+          <text x="22" y="138" font-size="13" fill="#1F2B4D">your_note_id</text>
+          <text x="226" y="132" font-size="13" font-weight="700" fill="#D0243A">これを入れる</text>
+        </svg>
+      </details>
+    </div>
   </header>
 
   <p class="notice" id="notice" hidden></p>
 
   <main class="instrument" id="panel" data-state="ok" aria-live="polite">
-    <div class="empty" id="empty">見張りたいNoteのユーザー名を入れてください。note.com/<b>ユーザー名</b> の部分です。</div>
+    <div class="empty" id="empty">見張りたいnote IDを入れると、投稿の心電図が表示されます。</div>
     <div id="body" hidden>
       <div class="readout">
         <p class="caption" id="caption"></p>
@@ -218,7 +243,7 @@
 // ===== 設定 =====
 // デプロイしたCloudflare WorkerのURLに書き換えてください。
 // 書き換えるまではデモデータで表示します。
-const WORKER_URL = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev";
+const WORKER_URL = "https://note-wdt.hero-tools.workers.dev";
 const DEMO = WORKER_URL.includes("YOUR-");
 
 const DAY = 86400000;
@@ -274,7 +299,7 @@ async function load(user) {
     posts = [];
     $("body").hidden = true; $("logSec").hidden = true; $("empty").hidden = false;
     showNotice(e.message === "notfound"
-      ? `@${user} の記事が見つかりませんでした。ユーザー名を確かめてください（note.com/ユーザー名 の部分）。`
+      ? `@${user} の記事が見つかりませんでした。クリエイター名ではなく、note IDを入れてください（設定→アカウントで確認できます）。`
       : "記事を読み込めませんでした。時間をおいてもう一度試してください。", true);
   }
 }
