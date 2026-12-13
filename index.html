@@ -483,7 +483,8 @@ $("share").addEventListener("click", async () => {
   setTimeout(() => (btn.textContent = "このページのURLをコピー"), 2000);
 });
 
-const initial = new URL(location.href).searchParams.get("user") || store("wdt.user") || (DEMO ? "hero" : "");
+const DEFAULT_USER = "heroyuki_"; // 初めて開いたときに表示するnote ID
+const initial = new URL(location.href).searchParams.get("user") || store("wdt.user") || DEFAULT_USER;
 if (initial) setUser(initial, false);
 
 let lastRange = rangeDays();
