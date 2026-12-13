@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Note WDT</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%22258%2061%20172%20114%22%3E%3Crect%20x%3D%22258%22%20y%3D%2261%22%20width%3D%22172%22%20height%3D%22114%22%20rx%3D%2220%22%20fill%3D%22%23FFF7F5%22/%3E%3Cpath%20d%3D%22M264%20128%20L292%20128%20L298%20136%20L306%2088%20L314%20150%20L320%20128%20L352%20128%22%20fill%3D%22none%22%20stroke%3D%22%231F2B4D%22%20stroke-width%3D%225%22%20stroke-linejoin%3D%22round%22%20stroke-linecap%3D%22round%22/%3E%3Cg%20transform%3D%22rotate%28-32%20356%20128%29%22%3E%3Cpolygon%20points%3D%22356%2C128%20372%2C120%20372%2C136%22%20fill%3D%22%23E8C9A0%22/%3E%3Cpolygon%20points%3D%22356%2C128%20362%2C125%20362%2C131%22%20fill%3D%22%231F2B4D%22/%3E%3Crect%20x%3D%22372%22%20y%3D%22120%22%20width%3D%2244%22%20height%3D%2216%22%20fill%3D%22%231F2B4D%22/%3E%3Crect%20x%3D%22416%22%20y%3D%22120%22%20width%3D%2210%22%20height%3D%2216%22%20fill%3D%22%23D0243A%22/%3E%3C/g%3E%3C/svg%3E">
+<meta name="description" content="Noteの投稿間隔をウォッチドッグタイマーで見張ります。投稿が止まると、タイマーが切れます。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Ubuntu:wght@400;500;700&family=Ubuntu+Mono:wght@400;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #EEF0F4;        /* 計測器の筐体のような青みグレー */
+    --panel: #FFFFFF;
+    --ink: #1F2B4D;       /* 記録ペンの紺インク */
+    --muted: #667089;
+    --paper: #FFF7F5;     /* 心電図用紙 */
+    --grid: #F2CFC8;
+    --grid-major: #E3A79C;
+    --warn: #B26B00;
+    --alarm: #D0243A;
+    --radius-lg: 14px;
+    --radius-sm: 6px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Ubuntu", "Noto Sans JP", system-ui, sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 64px; }
+
+  /* ヘッダー */
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { font-family: "Ubuntu Mono", "Noto Sans JP", monospace; font-size: 22px; letter-spacing: .02em; margin: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .brand .logo { width: 84px; height: auto; flex: none; }
+  .brand small { font-family: "Ubuntu", "Noto Sans JP", sans-serif; font-size: 13px; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+
+  form.who { display: flex; gap: 8px; align-items: center; }
+  .who label { font-size: 13px; color: var(--muted); }
+  .at { position: relative; }
+  .at::before { content: "@"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  .who input {
+    font: inherit; font-size: 15px; color: var(--ink);
+    width: 170px; padding: 7px 10px 7px 26px;
+    border: 1px solid #C9CEDA; border-radius: var(--radius-sm); background: var(--panel);
+  }
+  button {
+    font: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+    border-radius: var(--radius-sm); padding: 7px 14px;
+    border: 1px solid var(--ink); background: var(--ink); color: #fff;
+  }
+  button.ghost { background: transparent; color: var(--ink); font-weight: 400; border-color: #C9CEDA; }
+  :focus-visible { outline: 3px solid #6D8BFF; outline-offset: 2px; }
+
+  .notice { margin: 18px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); background: #FFF1D6; color: #6A4300; font-size: 14px; }
+  .notice.error { background: #FDE3E6; color: #8C1325; }
+
+  /* 本体の計器パネル */
+  .instrument {
+    margin-top: 22px;
+    background: var(--panel);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 1px 0 #D8DCE5, 0 12px 32px -18px rgba(31,43,77,.35);
+    overflow: hidden;
+  }
+  .readout { padding: 22px 28px 18px; display: grid; grid-template-columns: 1fr auto; gap: 6px 20px; align-items: center; }
+  .readout .caption { font-size: 14px; color: var(--muted); margin: 0; }
+  .readout .count { grid-column: 1 / -1; }
+  .count {
+    font-family: "Ubuntu Mono", "Noto Sans JP", monospace;
+    font-size: clamp(44px, 11vw, 96px);
+    line-height: 1; margin: 0;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .count .u { font-size: .38em; margin: 0 .25em 0 .08em; color: var(--muted); }
+  .lamp { display: flex; align-items: center; gap: 10px; font-weight: 700; white-space: nowrap; }
+  .lamp i { width: 14px; height: 14px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 18%, transparent); }
+
+  .fuse { margin: 0 28px 22px; height: 8px; border-radius: 4px; background: #E7EAF0; overflow: hidden; }
+  .fuse b { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 4px; transition: width .6s ease; }
+
+  [data-state="warn"] .count, [data-state="warn"] .lamp { color: var(--warn); }
+  [data-state="warn"] .fuse b { background: var(--warn); }
+  [data-state="reset"] .count, [data-state="reset"] .lamp { color: var(--alarm); }
+  [data-state="reset"] .fuse b { background: var(--alarm); }
+
+  /* 心電図ストリップ */
+  .strip {
+    position: relative;
+    background-color: var(--paper);
+    background-image:
+      linear-gradient(var(--grid-major) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px, 40px 40px, 8px 8px, 8px 8px;
+    border-top: 1px solid var(--grid-major);
+  }
+  .strip svg { display: block; width: 100%; height: auto; }
+  .strip .legend { position: absolute; left: 16px; top: 10px; font-size: 12px; color: #9A5C52; }
+  .trace { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .flat { fill: none; stroke: var(--alarm); stroke-width: 3.5; stroke-linecap: round; }
+  .tick { font-size: 11px; fill: #9A5C52; font-family: "Ubuntu", "Noto Sans JP", sans-serif; }
+  .pen { fill: var(--ink); }
+  [data-state="reset"] .pen { fill: var(--alarm); }
+  @media (prefers-reduced-motion: no-preference) {
+    .pen { animation: beat 1.2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+    @keyframes beat { 0% { transform: scale(1); } 12% { transform: scale(1.8); } 30%, 100% { transform: scale(1); } }
+  }
+
+  /* 数値 */
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: #E3E6EE; border-top: 1px solid #E3E6EE; }
+  .stat { background: var(--panel); padding: 14px 20px 16px; }
+  .stat dt { font-size: 13px; color: var(--muted); }
+  .stat dd { margin: 2px 0 0; font-family: "Ubuntu Mono", "Noto Sans JP", monospace; font-size: 26px; line-height: 1.2; }
+  .stat dd .u { font-family: "Ubuntu", "Noto Sans JP", sans-serif; font-size: 14px; color: var(--muted); margin-left: 4px; }
+
+  /* ログ */
+  section.log { margin-top: 32px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  .log p.hint { margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+  ol.dmesg { list-style: none; margin: 0; padding: 0; border-left: 2px solid #CBD0DB; }
+  ol.dmesg li { position: relative; padding: 6px 0 6px 18px; display: grid; grid-template-columns: 11em 1fr; gap: 12px; font-size: 15px; }
+  ol.dmesg li::before { content: ""; position: absolute; left: -6px; top: 15px; width: 10px; height: 10px; border-radius: 50%; background: var(--ink); }
+  ol.dmesg time { white-space: nowrap; font-family: "Ubuntu Mono", "Noto Sans JP", monospace; color: var(--muted); font-variant-numeric: tabular-nums; }
+  ol.dmesg a { color: var(--ink); text-underline-offset: 3px; }
+  ol.dmesg .gap { color: var(--muted); font-size: 13px; margin-left: 8px; white-space: nowrap; }
+  ol.dmesg li.reset::before { background: var(--alarm); border-radius: 2px; }
+  ol.dmesg li.reset span { color: var(--alarm); font-weight: 700; }
+
+  /* 設定 */
+  footer { margin-top: 36px; padding-top: 18px; border-top: 1px solid #D5D9E2; display: flex; gap: 16px 24px; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: 14px; color: var(--muted); }
+  .goal { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+  .goal input { font: inherit; font-family: "Ubuntu Mono", "Noto Sans JP", monospace; font-size: 18px; color: var(--ink); width: 4.2em; padding: 3px 8px; text-align: right; border-radius: var(--radius-sm); border: 1px solid #C9CEDA; background: var(--panel); }
+  .goal .days { color: var(--ink); }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; }
+  button.chip { font-weight: 400; font-size: 13px; padding: 3px 10px; border-radius: 999px; background: transparent; color: var(--muted); border-color: #C9CEDA; }
+  button.chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+  .empty { padding: 40px 28px; color: var(--muted); }
+
+  @media (max-width: 560px) {
+    .wrap { padding: 20px 14px 48px; }
+    .readout { grid-template-columns: 1fr; padding: 20px 18px 14px; }
+    .lamp { grid-row: 3; }
+    .fuse { margin: 0 18px 18px; }
+    .stat { padding: 12px 12px 14px; }
+    .stat dd { font-size: 21px; }
+    ol.dmesg li { grid-template-columns: 1fr; gap: 0; }
+    .who input { width: 130px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 class="brand"><svg class="logo" viewBox="258 78 172 80" aria-hidden="true"><path d="M264 128 L292 128 L298 136 L306 88 L314 150 L320 128 L352 128" fill="none" stroke="#1F2B4D" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><g transform="rotate(-32 356 128)"><polygon points="356,128 372,120 372,136" fill="#E8C9A0"/><polygon points="356,128 362,125 362,131" fill="#1F2B4D"/><rect x="372" y="120" width="44" height="16" fill="#1F2B4D"/><rect x="416" y="120" width="10" height="16" fill="#D0243A"/></g></svg><span>Note WDT</span><small>投稿が止まると、タイマーが切れます</small></h1>
+    <form class="who" id="whoForm">
+      <label for="user">Noteのユーザー名</label>
+      <span class="at"><input id="user" name="user" autocomplete="off" spellcheck="false" placeholder="username" required></span>
+      <button type="submit">見張る</button>
+    </form>
+  </header>
+
+  <p class="notice" id="notice" hidden></p>
+
+  <main class="instrument" id="panel" data-state="ok" aria-live="polite">
+    <div class="empty" id="empty">見張りたいNoteのユーザー名を入れてください。note.com/<b>ユーザー名</b> の部分です。</div>
+    <div id="body" hidden>
+      <div class="readout">
+        <p class="caption" id="caption"></p>
+        <div class="lamp" id="lamp"><i></i><span id="lampText"></span></div>
+        <p class="count" id="count"></p>
+      </div>
+      <div class="fuse" aria-hidden="true"><b id="fuse"></b></div>
+      <div class="strip">
+        <span class="legend" id="legend">直近12週の投稿</span>
+        <svg id="ecg" viewBox="0 0 760 170" role="img" aria-label="直近の投稿を心電図のように表した図"></svg>
+      </div>
+      <dl class="stats">
+        <div class="stat"><dt>連続稼働</dt><dd id="sStreak"></dd></div>
+        <div class="stat"><dt>最長の連続稼働</dt><dd id="sBest"></dd></div>
+        <div class="stat"><dt>最近の平均間隔</dt><dd id="sAvg"></dd></div>
+      </dl>
+    </div>
+  </main>
+
+  <section class="log" id="logSec" hidden>
+    <h2>キックの記録</h2>
+    <p class="hint">記事を投稿するたびにタイマーがリセットされます。間隔が目標を超えた区間は赤で記録されます。</p>
+    <ol class="dmesg" id="log"></ol>
+  </section>
+
+  <footer>
+    <div class="goal">
+      <label for="timeout">投稿間隔の目標</label>
+      <span class="days"><input id="timeout" type="number" inputmode="numeric" min="1" max="90" step="1" value="7"> 日ごと</span>
+      <span class="presets" role="group" aria-label="よく使う目標">
+        <button type="button" class="chip" data-d="3">3日</button>
+        <button type="button" class="chip" data-d="7">週1回</button>
+        <button type="button" class="chip" data-d="14">2週に1回</button>
+        <button type="button" class="chip" data-d="30">月1回</button>
+      </span>
+    </div>
+    <button type="button" class="ghost" id="share">このページのURLをコピー</button>
+  </footer>
+</div>
+
+<script>
+// ===== 設定 =====
+// デプロイしたCloudflare WorkerのURLに書き換えてください。
+// 書き換えるまではデモデータで表示します。
+const WORKER_URL = "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev";
+const DEMO = WORKER_URL.includes("YOUR-");
+
+const DAY = 86400000;
+const rangeDays = () => (window.innerWidth < 560 ? 42 : 84);
+const $ = (id) => document.getElementById(id);
+
+let posts = [];          // 新しい順 [{title, link, date}]
+let timeoutDays = Number(store("wdt.timeout") || 7);
+let timer = null;
+
+function store(k, v) {
+  try {
+    if (v === undefined) return localStorage.getItem(k);
+    localStorage.setItem(k, v);
+  } catch (e) { return null; }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function fmtDate(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+const days1 = (ms) => (ms / DAY).toFixed(1);
+
+function showNotice(text, isError) {
+  const n = $("notice");
+  n.textContent = text;
+  n.className = "notice" + (isError ? " error" : "");
+  n.hidden = !text;
+}
+
+// ===== データ取得 =====
+async function load(user) {
+  showNotice(DEMO ? "デモデータを表示しています。index.html の WORKER_URL を書き換えると、実際の投稿を読み込みます。" : "", false);
+  try {
+    let items;
+    if (DEMO) {
+      items = demoItems();
+    } else {
+      const res = await fetch(`${WORKER_URL}/?user=${encodeURIComponent(user)}`);
+      if (!res.ok) throw new Error(res.status === 404 ? "notfound" : "fetch");
+      items = (await res.json()).items || [];
+    }
+    posts = items
+      .filter((it) => it.pubDate)
+      .map((it) => ({ title: it.title, link: it.link, date: new Date(it.pubDate) }))
+      .sort((a, b) => b.date - a.date);
+    render();
+  } catch (e) {
+    posts = [];
+    $("body").hidden = true; $("logSec").hidden = true; $("empty").hidden = false;
+    showNotice(e.message === "notfound"
+      ? `@${user} の記事が見つかりませんでした。ユーザー名を確かめてください（note.com/ユーザー名 の部分）。`
+      : "記事を読み込めませんでした。時間をおいてもう一度試してください。", true);
+  }
+}
+
+function demoItems() {
+  const titles = ["雨の日の通勤で考えたこと", "古本屋で見つけた一冊", "腕時計の電池交換", "冬物のパンツを買い足した", "出張先の小さなレストラン", "キーボードの打鍵音について", "ざっくり決めて、あとで直す", "中古品を探す楽しみ", "週末のテニスコート", "AIに間違い探しを作らせた話", "続けることについて", "朝のコーヒーと設計書"];
+  const gaps = [1.6, 6.4, 5.1, 7.0, 6.2, 10.5, 4.3, 6.9, 5.6, 7.4, 6.1, 8.8];
+  let t = Date.now();
+  return gaps.map((g, i) => {
+    t -= g * DAY;
+    return { title: titles[i], link: "#", pubDate: new Date(t).toISOString() };
+  });
+}
+
+// ===== 計算 =====
+function analyze(now) {
+  const lim = timeoutDays * DAY;
+  const asc = [...posts].reverse();
+  // 連続稼働：最新から遡って、間隔が目標以内の鎖
+  let chainStart = null;
+  if (posts.length && now - posts[0].date <= lim) {
+    chainStart = posts[0].date;
+    for (let i = 1; i < posts.length; i++) {
+      if (posts[i - 1].date - posts[i].date <= lim) chainStart = posts[i].date; else break;
+    }
+  }
+  const streak = chainStart ? now - chainStart : 0;
+  // 最長
+  let best = streak, start = asc.length ? asc[0].date : null;
+  for (let i = 1; i < asc.length; i++) {
+    if (asc[i].date - asc[i - 1].date > lim) start = asc[i].date;
+    best = Math.max(best, asc[i].date - start);
+  }
+  // 平均間隔（直近10回）
+  const g = [];
+  for (let i = 1; i < Math.min(posts.length, 11); i++) g.push(posts[i - 1].date - posts[i].date);
+  const avg = g.length ? g.reduce((a, b) => a + b, 0) / g.length : null;
+  return { streak, best, avg };
+}
+
+// ===== 描画 =====
+function render() {
+  $("empty").hidden = posts.length > 0;
+  $("body").hidden = posts.length === 0;
+  $("logSec").hidden = posts.length === 0;
+  if (!posts.length) {
+    $("empty").textContent = "まだ記事が見つかりません。最初の1本を投稿すると、タイマーが動き始めます。";
+    return;
+  }
+  const now = Date.now();
+  const a = analyze(now);
+  const weeks = (ms) => `${Math.floor(ms / (7 * DAY))}<span class="u">週</span>`;
+  $("sStreak").innerHTML = a.streak ? weeks(a.streak) : `0<span class="u">週</span>`;
+  $("sBest").innerHTML = weeks(a.best);
+  $("sAvg").innerHTML = a.avg ? `${days1(a.avg)}<span class="u">日</span>` : "–";
+  drawEcg(now);
+  drawLog(now);
+  tick();
+  clearInterval(timer);
+  timer = setInterval(tick, 1000);
+}
+
+function tick() {
+  if (!posts.length) return;
+  const now = Date.now();
+  const lim = timeoutDays * DAY;
+  const elapsed = now - posts[0].date;
+  const left = lim - elapsed;
+  const ratio = elapsed / lim;
+  const state = ratio >= 1 ? "reset" : ratio >= 0.7 ? "warn" : "ok";
+  $("panel").dataset.state = state;
+  $("fuse").style.width = Math.min(100, ratio * 100) + "%";
+
+  const span = Math.abs(left);
+  const d = Math.floor(span / DAY), h = Math.floor(span / 3600000) % 24, m = Math.floor(span / 60000) % 60, s = Math.floor(span / 1000) % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  $("count").innerHTML = `${d}<span class="u">日</span>${p(h)}<span class="u">時間</span>${p(m)}<span class="u">分</span>${p(s)}<span class="u">秒</span>`;
+  if (state === "reset") {
+    $("caption").textContent = `最後の投稿から${days1(elapsed)}日。目標の${timeoutDays}日を超えています`;
+    $("lampText").textContent = "RESET　次の投稿で復帰";
+  } else {
+    $("caption").textContent = `次の投稿までの残り時間（目標は${timeoutDays}日ごと）`;
+    $("lampText").textContent = state === "warn" ? "そろそろ書きどき" : "稼働中";
+  }
+}
+
+function drawEcg(now) {
+  const RANGE_DAYS = rangeDays();
+  $("legend").textContent = `直近${RANGE_DAYS / 7}週の投稿`;
+  const W = RANGE_DAYS === 84 ? 760 : 420, H = 170, B = 108, L = 16, R = 26;
+  $("ecg").setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const start = now - RANGE_DAYS * DAY;
+  const x = (t) => L + ((t - start) / (RANGE_DAYS * DAY)) * (W - L - R);
+  const lim = timeoutDays * DAY;
+  const asc = [...posts].reverse();
+
+  let d = `M ${L} ${B}`;
+  for (const p of asc) {
+    if (p.date < start) continue;
+    const c = x(p.date);
+    d += ` L ${c - 14} ${B} q 4 -8 8 0 L ${c - 3} ${B + 6} L ${c} ${B - 74} L ${c + 4} ${B + 20} L ${c + 8} ${B} q 8 -14 16 0`;
+  }
+  d += ` L ${x(now)} ${B}`;
+
+  // 目標を超えた区間（フラットライン）
+  let flats = "";
+  for (let i = 0; i < asc.length; i++) {
+    const from = asc[i].date.getTime() + lim;
+    const to = i + 1 < asc.length ? asc[i + 1].date.getTime() : now;
+    if (to > from && to > start) {
+      flats += `<line class="flat" x1="${x(Math.max(from, start))}" y1="${B}" x2="${x(to) - (i + 1 < asc.length ? 14 : 0)}" y2="${B}"/>`;
+    }
+  }
+
+  // 2週ごとの目盛り
+  let ticks = "";
+  for (let k = 0; k <= RANGE_DAYS; k += RANGE_DAYS / 6) {
+    const t = now - k * DAY, dt = new Date(t);
+    ticks += `<text class="tick" x="${x(t)}" y="${H - 10}" text-anchor="${k === 0 ? "end" : "middle"}">${k === 0 ? "今" : `${dt.getMonth() + 1}/${dt.getDate()}`}</text>`;
+  }
+
+  $("ecg").innerHTML = `<path class="trace" d="${d}"/>${flats}${ticks}<circle class="pen" cx="${x(now)}" cy="${B}" r="5"/>`;
+}
+
+function drawLog(now) {
+  const lim = timeoutDays * DAY;
+  const rows = [];
+  const fmt = (t) => `<time datetime="${new Date(t).toISOString()}">${fmtDate(new Date(t))}</time>`;
+  if (now - posts[0].date > lim) {
+    rows.push(`<li class="reset">${fmt(posts[0].date.getTime() + lim)}<span>タイムアウト　現在も投稿なし</span></li>`);
+  }
+  posts.slice(0, 25).forEach((p, i) => {
+    const prev = posts[i + 1];
+    const gap = prev ? p.date - prev.date : null;
+    rows.push(`<li>${fmt(p.date)}<div><a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.title)}</a>${gap ? `<span class="gap">間隔 ${days1(gap)}日</span>` : ""}</div></li>`);
+    if (gap && gap > lim) {
+      rows.push(`<li class="reset">${fmt(prev.date.getTime() + lim)}<span>タイムアウト　${days1(gap - lim)}日間 投稿なし</span></li>`);
+    }
+  });
+  $("log").innerHTML = rows.join("");
+}
+
+// ===== 操作 =====
+function setUser(user, push) {
+  user = user.trim().replace(/^@/, "").replace(/^https?:\/\/note\.com\//, "").split(/[/?#]/)[0];
+  if (!user) return;
+  $("user").value = user;
+  store("wdt.user", user);
+  if (push) {
+    const u = new URL(location.href);
+    u.searchParams.set("user", user);
+    history.replaceState(null, "", u);
+  }
+  load(user);
+}
+
+$("whoForm").addEventListener("submit", (e) => { e.preventDefault(); setUser($("user").value, true); });
+
+function setTimeoutDays(n) {
+  n = Math.round(Number(n));
+  if (!Number.isFinite(n) || n < 1) n = 1;
+  if (n > 90) n = 90;
+  timeoutDays = n;
+  $("timeout").value = String(n);
+  store("wdt.timeout", n);
+  document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(Number(c.dataset.d) === n)));
+  if (posts.length) render();
+}
+$("timeout").addEventListener("change", (e) => setTimeoutDays(e.target.value));
+document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => setTimeoutDays(c.dataset.d)));
+setTimeoutDays(timeoutDays);
+
+$("share").addEventListener("click", async () => {
+  const btn = $("share");
+  try {
+    await navigator.clipboard.writeText(location.href);
+    btn.textContent = "コピーしました";
+  } catch (e) {
+    btn.textContent = "コピーできませんでした";
+  }
+  setTimeout(() => (btn.textContent = "このページのURLをコピー"), 2000);
+});
+
+const initial = new URL(location.href).searchParams.get("user") || store("wdt.user") || (DEMO ? "hero" : "");
+if (initial) setUser(initial, false);
+
+let lastRange = rangeDays();
+window.addEventListener("resize", () => {
+  if (rangeDays() !== lastRange && posts.length) { lastRange = rangeDays(); drawEcg(Date.now()); }
+});
+</script>
+</body>
+</html>
